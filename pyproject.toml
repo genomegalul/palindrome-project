@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "palindrome-benchmark"
+version = "0.1.0"
+description = "Reproducible comparison of center expansion and Manacher's algorithm"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["matplotlib>=3.7,<4"]
+
+[project.scripts]
+palindrome-bench = "palindrome_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

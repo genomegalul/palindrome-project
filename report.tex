@@ -1,0 +1,398 @@
+\documentclass{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{placeins}
+\setlength{\textfloatsep}{12pt plus 2pt minus 3pt}
+\setlength{\intextsep}{10pt plus 2pt minus 3pt}
+
+\title{An Empirical Comparison of Center Expansion and Manacher's Algorithm for the Longest Palindromic Substring}
+\author{Eugenio Diaz}
+\date{November 30, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This study compares center expansion, a quadratic worst-case algorithm for
+finding the longest palindromic substring, with Manacher's linear-time
+algorithm. Both were implemented in Python and evaluated on random and
+repeated-character strings of lengths 128 to 16,384, yielding 960 timed
+executions. On repeated strings, the fitted runtime exponents were 2.0221
+and 1.0485, respectively. At length 16,384, Manacher reduced the median
+runtime from 8.50 seconds to 12.63 milliseconds, a 673.15-fold speedup.
+On uniformly random strings, both algorithms exhibited approximately
+linear growth, and center expansion was faster throughout the tested
+range. These findings demonstrate the importance of input structure,
+asymptotic complexity, and implementation overhead in algorithm selection.
+\end{abstract}
+
+\section{Introduction}
+A palindrome is a sequence that reads identically forward and backward.
+Given a string $s$ of length $n$, the longest palindromic substring problem
+is to find a contiguous interval $[a,b)$ of maximum length $b-a$ satisfying
+\[
+0\leq a\leq b\leq n,\qquad s[a+k]=s[b-1-k]\quad(0\leq k<b-a).
+\]
+The algorithm returns $s[a:b]$, choosing the leftmost answer when several
+palindromes have the same maximum length. For example, \texttt{babad}
+returns \texttt{bab}, \texttt{cbbd} returns \texttt{bb}, and an empty
+input returns an empty string. Unlike a subsequence, a substring cannot
+skip characters.
+
+Palindrome detection is useful in text analysis and symbolic sequence
+pattern discovery, where symmetric regions can be identified without a
+predefined search pattern. A related application in computational biology
+is identifying inverted repeats that may contribute to nucleic acid
+secondary structures. Biological palindromes often require reverse-complement
+matching rather than literal character equality \cite{ncbi}; the algorithms
+studied here solve exact character palindromes.
+
+Testing all $n(n+1)/2$ nonempty substrings individually can take $O(n^3)$
+time. Center expansion improves this by exploiting the common centers of
+nested palindromes. Manacher's algorithm goes further by reusing information
+across centers. This study investigates how closely their measured growth
+matches theory, and whether the simpler algorithm remains competitive on
+inputs that contain few long palindromes.
+
+\section{Algorithms and Theoretical Analysis}
+\subsection{Center Expansion}
+Every nonempty palindrome has either an odd center at a character or an
+even center between adjacent characters. Center expansion independently
+examines all $2n-1$ such centers for $n\geq1$ \cite{cpalgorithms}. The
+implementation initializes two inclusive pointers $(l,r)$ to $(i,i)$ for
+odd centers and $(i,i+1)$ for even centers. While both positions are valid
+and $s[l]=s[r]$, it decrements $l$ and increments $r$. When the loop stops,
+the maximal palindrome at that center is $s[l+1:r]$, with length $r-l-1$.
+The final empty even-center check after the last character has no effect.
+
+Each successful comparison preserves symmetry, and the first mismatch or
+boundary prevents further expansion at that center. Since every palindrome
+is contained in the maximal palindrome of its own center, examining all
+centers and retaining the longest result is sufficient for correctness.
+
+There are $O(n)$ centers, each requiring at most $O(n)$ comparisons. The
+bound is tight for $s=a^n$: every substring is palindromic, and each successful
+expansion corresponds to a distinct nonempty substring. Including the odd
+center self-comparisons, the total is exactly
+\[
+\sum_{k=1}^{n}(n-k+1)=\frac{n(n+1)}{2}.
+\]
+Thus worst-case time is $\Theta(n^2)$ and auxiliary space is $\Theta(1)$,
+since only pointers and the best interval are retained.
+
+The expected behavior differs for independent uniformly distributed characters
+from a fixed alphabet of size $q>1$. The probability that the first $j$
+outward character pairs all match is $q^{-j}$ because they involve disjoint
+positions. The expected number of successful outward comparisons per center
+is bounded by $\sum_{j=1}^{\infty}q^{-j}=1/(q-1)$, excluding the odd center's
+self-comparison. Including at most one failed comparison and constant
+bookkeeping per center gives $\Theta(n)$ expected running time. For the
+four-character alphabet used in this study, the expected number of successful
+outward comparisons is at most one third. This motivates testing random
+and repeated strings separately.
+
+\subsection{Manacher's Algorithm}
+Manacher introduced a linear-time palindrome algorithm in 1975
+\cite{manacher1975}. The modern radius-based formulation \cite{cpalgorithms}
+used here computes maximal palindromes in two passes, one for odd centers
+and one for even centers. Let $d_o[i]$ be the odd radius including the center,
+and $d_e[i]$ be the number of matching pairs around the gap before index $i$.
+The corresponding intervals and lengths are
+\begin{align*}
+\text{Odd:}\quad &[i-d_o[i]+1,\,i+d_o[i]), & k_o&=2d_o[i]-1,\\
+\text{Even:}\quad &[i-d_e[i],\,i+d_e[i]), & k_e&=2d_e[i].
+\end{align*}
+Each pass maintains the inclusive boundaries $[L,R]$ of the previously
+processed palindrome reaching farthest right, initially $(0,-1)$. If
+$i\leq R$, symmetry around the midpoint allows the algorithm to reuse the
+radius of an earlier, mirrored center. For odd centers the reflection is
+$j=L+R-i$. For even centers, the reflected gap is $j=L+R-i+1$.
+The initial radius $h$ is
+\begin{align*}
+\text{Odd:}\quad h&=\begin{cases}
+1 & i>R,\\
+\min(d_o[L+R-i],R-i+1) & i\leq R,
+\end{cases}\\
+\text{Even:}\quad h&=\begin{cases}
+0 & i>R,\\
+\min(d_e[L+R-i+1],R-i+1) & i\leq R.
+\end{cases}
+\end{align*}
+Clipping the mirrored radius at $R-i+1$ avoids assuming symmetry outside
+the known interval. The odd pass then compares $s[i-h]$ with $s[i+h]$;
+the even pass compares $s[i-h-1]$ with $s[i+h]$. Each successful comparison
+increments $h$. Once expansion stops, the radius is stored and the best
+answer is updated. If $i+h-1>R$, the right boundary becomes $i+h-1$ and the
+left boundary becomes $i-h+1$ for odd centers or $i-h$ for even centers.
+A zero even radius represents an empty interval.
+
+For example, in \texttt{abacaba}, processing the central character at index
+3 establishes the palindrome $[0,6]$. At index 5, the odd mirror is index
+$0+6-5=1$, whose radius is two. The clipped radius is also two, so the
+algorithm already knows that indices 4 through 6 form \texttt{aba} without
+repeating those comparisons. Center expansion would rediscover it.
+
+Correctness follows by induction over centers. Previously computed radii
+are maximal, and the stored interval is symmetric. If the mirrored palindrome
+ends strictly inside this interval, its next mismatch also reflects, so the
+copied radius is exact. If it reaches the boundary, the clipped radius is
+valid but may be extended by direct comparisons. Outside the interval,
+expansion starts from the trivial radius. Each case therefore produces an
+exact maximal radius and preserves the rightmost-boundary invariant. Taking
+the longest palindrome across both passes gives a globally optimal result.
+
+Although Manacher has nested loops, its complexity is linear.
+When a mirrored radius is exact, no additional successful comparison is
+needed. Otherwise each additional successful comparison extends beyond the
+previous right boundary. Since $R$ never decreases and cannot exceed $n-1$,
+there are only $O(n)$ such extensions per pass. Each center incurs at most
+one failed comparison and constant initialization, storage, and update work.
+Both passes therefore take $\Theta(n)$ time in total and require $\Theta(n)$
+auxiliary space for the radius arrays.
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Algorithm & Worst-case time & Uniform random & Auxiliary space\\
+\midrule
+Center expansion & $\Theta(n^2)$ & $\Theta(n)$ expected & $\Theta(1)$\\
+Manacher & $\Theta(n)$ & $\Theta(n)$ & $\Theta(n)$\\
+\bottomrule
+\end{tabular}
+\caption{Theoretical bounds, excluding input and output storage.}
+\label{tab:complexity}
+\end{table}
+
+As summarized in Table~\ref{tab:complexity}, Manacher exchanges additional
+storage for the ability to avoid repeated comparisons. Its advantage is
+algorithmic rather than merely a lower-level optimization of the baseline.
+
+\section{Implementation and Experimental Design}
+Both solvers are implemented independently in \texttt{algorithms.py} using
+Python string indexing and equality.
+Bounds are checked before indexing to avoid unintended negative-index access.
+Both retain the best starting index and length, breaking ties by the smaller
+starting index. Only the final result is sliced, avoiding substring copies
+inside expansion loops. Returning an answer of length $k$ costs at most
+$O(k)$ time and storage, which does not change either time bound. Separate
+odd and even passes in Manacher avoid the need for end characters.
+The implementation compares Unicode code points exactly, without normalization.
+
+Correctness was checked during implementation testing using an independent
+substring-and-reversal oracle. The six unit-test methods passed,
+covering 1,023 binary strings of lengths 0 through 9, 200 seeded random strings
+of lengths 0 through 44, ten edge cases, and the benchmark pipeline.
+Before timing each input, the benchmark checks that both algorithms agree,
+that the returned substring occurs in the input and is palindromic, and that
+a repeated-character input is returned in full. All final benchmark inputs
+passed these checks.
+
+\subsection{Inputs and timing protocol}
+The experiment uses eight geometrically increasing lengths, $n=2^k$ for
+$k=7,\ldots,14$ (128 to 16,384). At every length, five random strings are
+independently generated from the alphabet \texttt{abcd} with a pseudorandom
+generator seeded with 42, and one repeated string $a^n$ is generated. Multiple
+random samples reduce dependence on particular strings and the repeated family
+has a fixed equality pattern for the sake of exposing the baseline's worst case.
+Doubling lengths makes the theoretical growth predictions directly testable.
+
+Both algorithms process identical inputs, with one untimed warm-up and ten
+measured calls per algorithm per sample. Execution order alternates across
+trials and samples to reduce order bias. Timing uses the monotonic elapsed-time
+clock \texttt{time.perf\_counter\_ns()} \cite{pythonclock}, converted to
+milliseconds. Algorithm work, allocations and returning the answer are timed;
+input generation, validation, aggregation and plotting are excluded.
+The 40 random and eight repeated inputs produce $48\cdot 10\cdot 2=960$
+measurements. Each algorithm's median at a given length is computed over
+50 random or ten repeated observations. Inclusive first and third quartiles
+summarize variability; they are not confidence intervals.
+
+The experiments ran on a 12th Gen Intel Core i7-12700H (x86-64) with CPython 
+3.10.12 and Matplotlib 3.9.2. The solvers are sequential. Core assignment, CPU 
+frequency and background workloads were not controlled. The effective 
+configuration and machine metadata are recorded alongside the raw timing CSV 
+and summary files. The repository includes installation instructions, unit 
+tests, and a JSON configuration; the experiment can be reproduced with
+\texttt{python -m palindrome\_bench --config config.json}.
+
+\subsection{Evaluation metrics}
+Let $T_C(n)$ and $T_M(n)$ denote median runtimes for center expansion and
+Manacher. Runtime is plotted against input length on log-log axes, with
+interquartile shading. The speedup $S(n)=T_C(n)/T_M(n)$ is also plotted on
+log-log axes; values above one favor Manacher. To assess local agreement
+with theory, adjacent-size growth $G(n)=T(n)/T(n/2)$ is plotted against
+input length with a logarithmic x-axis and linear y-axis. For a power-law
+model $T(n)=cn^p$, doubling predicts $G(n)=2^p$: two for linear and four
+for quadratic growth.
+
+To assess global agreement over all eight sizes, ordinary least squares is
+applied to the log-transformed medians using
+$\log_2 T(n)=\alpha+p\log_2 n+\varepsilon$, where $\alpha=\log_2 c$.
+The estimated slope $p$ describes empirical scaling, and $R^2$ measures
+the fit in log space. Together, these metrics test the predicted quadratic
+growth of center expansion on repeated inputs and approximately linear
+growth for the other three algorithm/input combinations.
+
+\FloatBarrier
+\section{Results}
+Table~\ref{tab:times} reports the median execution times and speedups for
+all eight lengths. Figure~\ref{fig:runtime} shows the corresponding runtime
+curves; on repeated inputs the baseline grows much more steeply, while on
+random inputs the curves are nearly parallel.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabular}{rrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{Uniform random} & \multicolumn{3}{c}{Repeated characters}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$n$ & Center & Manacher & Speedup & Center & Manacher & Speedup\\
+\midrule
+128   & 0.044 & 0.062 & 0.71 & 0.477    & 0.079  & 6.02\\
+256   & 0.086 & 0.123 & 0.70 & 1.885    & 0.159  & 11.86\\
+512   & 0.177 & 0.275 & 0.64 & 7.783    & 0.350  & 22.25\\
+1024  & 0.357 & 0.572 & 0.62 & 32.611   & 0.758  & 43.03\\
+2048  & 0.728 & 1.175 & 0.62 & 130.942  & 1.529  & 85.66\\
+4096  & 1.484 & 2.415 & 0.61 & 531.101  & 3.142  & 169.04\\
+8192  & 3.032 & 4.967 & 0.61 & 2133.526 & 6.132  & 347.93\\
+16384 & 5.975 & 9.822 & 0.61 & 8499.086 & 12.626 & 673.15\\
+\bottomrule
+\end{tabular}
+\caption{Median runtime in milliseconds and Manacher speedup (computed from unrounded medians).}
+\label{tab:times}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{results/runtime.png}
+\caption{Median runtime by input length. Both axes are logarithmic; shading represents the interquartile range.}
+\label{fig:runtime}
+\end{figure}
+
+At length 16,384, the repeated string takes center expansion 8499.09 ms
+and Manacher only 12.63 ms. The same algorithms take 5.97 and 9.82 ms,
+respectively, on random strings. The repeated input therefore increases
+center expansion's runtime by about 1,422 times relative to random inputs,
+but Manacher's by only 1.29 times. The random samples contain longest
+palindromes of lengths 7 to 19, whereas each repeated input is entirely
+palindromic.
+\FloatBarrier
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.76\linewidth]{results/speedup.png}
+\caption{Relative speedup $T_C/T_M$. The dashed line marks equal runtimes.}
+\label{fig:speedup}
+\end{figure}
+
+Figure~\ref{fig:speedup} shows that Manacher's advantage on repeated strings
+increases from $6.02\times$ to $673.15\times$, a 99.85\% reduction in runtime
+at the largest size. This is consistent with the ratio of a quadratic model
+to a linear model, $c_Cn^2/(c_Mn)=(c_C/c_M)n$. On random strings the speedup
+remains below one, stabilizing near 0.61 at larger lengths; center expansion
+is approximately 1.64 times faster at the largest size.
+\FloatBarrier
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.76\linewidth]{results/growth.png}
+\caption{Measured doubling ratios against linear and quadratic reference levels of two and four.}
+\label{fig:growth}
+\end{figure}
+
+Figure~\ref{fig:growth} shows that the baseline on repeated inputs has
+doubling ratios between 3.953 and 4.190, while the other three curves remain
+between 1.952 and 2.247. When length increases from 8192 to 16,384, the ratios
+are 3.984 and 2.059 on repeated strings, and 1.971 and 1.978 on random strings,
+for center expansion and Manacher respectively. All four are within about
+3\% of their ideal predictions. Quadrupling the repeated input from 4096 to
+16,384 increases the runtimes by factors of 16.00 and 4.02, respectively.
+\FloatBarrier
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{llrrr}
+\toprule
+Input & Algorithm & Predicted $p$ & Fitted $p$ & $R^2$\\
+\midrule
+Random & Center expansion & 1 & 1.0195 & 0.999953\\
+Random & Manacher & 1 & 1.0516 & 0.999688\\
+Repeated & Center expansion & 2 & 2.0221 & 0.999978\\
+Repeated & Manacher & 1 & 1.0485 & 0.999527\\
+\bottomrule
+\end{tabular}
+\caption{Log-log regression across the eight median runtimes for each series.}
+\label{tab:fits}
+\end{table}
+
+Table~\ref{tab:fits} confirms the local growth measurements. All fitted
+exponents differ from their predicted values by less than 0.052, with
+$R^2>0.9995$ in every case. On repeated inputs, subtracting the fitted
+exponents gives a speedup proportional to approximately $n^{0.9736}$,
+close to the theoretical linear increase in relative speedup.
+
+\FloatBarrier
+\section{Discussion}
+On the repeated string of length 16,384, center expansion performs
+$n(n+1)/2=134{,}225{,}920$ successful comparisons, many involving positions
+examined at other centers. Manacher instead reuses mirrored radii and avoids
+rediscovering known symmetry. On random strings most expansions terminate
+after very few comparisons, so both algorithms perform approximately linear
+work. Manacher additionally allocates two lists, computes mirror indices,
+stores radii and maintains boundaries. These costs plausibly explain its
+slower random-input runtime, although individual operations were not profiled.
+
+The growth factors deviate slightly from theory. For instance, random-input
+Manacher grows by 2.247 between lengths 256 and 512. At length 8192, relative
+interquartile ranges for random center expansion and Manacher are 15.0\%
+and 8.5\%, respectively, whereas repeated-input center expansion at length
+16,384 has a relative interquartile range of only 0.27\%. Interpreter costs,
+allocation, caches, CPU frequency and scheduling may contribute to these
+variations, but their effects were not isolated. Asymptotic bounds also allow
+lower-order terms and constant factors. The high $R^2$ values support the
+power-law models over the measured range.
+
+This study is limited to two synthetic distributions, five random samples per
+size and one machine environment. Memory use was analyzed theoretically, but not 
+measured. Testing natural text, periodic strings, other alphabet sizes and peak 
+memory would provide a broader comparison. Center expansion remains attractive 
+for short or mostly nonrepetitive strings and memory-constrained applications, 
+while Manacher offers predictable worst-case latency for arbitrary inputs.
+
+\section{Conclusion}
+Manacher achieves the predicted quadratic-to-linear worst-case improvement,
+with a 673.15-fold speedup on the largest repeated string. Center expansion
+remains faster on uniformly random inputs because its expected linear work
+has lower measured overhead. The growth factors and fitted exponents closely
+agree with theory, demonstrating the value of evaluating both worst-case
+guarantees and input-dependent performance.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{cpalgorithms}
+CP-Algorithms, ``Manacher's Algorithm -- Finding All Sub-palindromes in
+$O(N)$,'' including the direct expansion method.
+\url{https://cp-algorithms.com/string/manacher.html}
+
+\bibitem{manacher1975}
+G. K. Manacher, ``A New Linear-Time `On-Line' Algorithm for Finding the
+Smallest Initial Palindrome of a String,'' \textit{Journal of the ACM}, 1975.
+\url{https://doi.org/10.1145/321892.321896}
+
+\bibitem{ncbi}
+U.S. National Library of Medicine, ``Inverted Repeat Sequences,'' Medical
+Subject Headings. \url{https://www.ncbi.nlm.nih.gov/mesh/68055029}
+
+\bibitem{pythonclock}
+Python Software Foundation, ``time -- Time access and conversions,'' Python 3
+ documentation. \url{https://docs.python.org/3/library/time.html}
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,22 @@
+{
+  "sizes": [
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192,
+    16384
+  ],
+  "trials": 10,
+  "warmups": 1,
+  "seed": 42,
+  "alphabet": "abcd",
+  "cases": [
+    "random",
+    "repeated"
+  ],
+  "output_dir": "results",
+  "random_samples": 5
+}
